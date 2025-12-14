@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Merchant Dashboard</title>
+  <style>
+    body { font-family: Arial; padding: 30px; background: #f5f5f5; }
+    table { width: 100%; border-collapse: collapse; background: white; }
+    th, td { padding: 12px; border-bottom: 1px solid #ddd; }
+    th { background: #111; color: white; }
+    .paid { color: green; font-weight: bold; }
+    .pending { color: orange; }
+  </style>
+</head>
+<body>
+
+<h2>💼 StablePay Dashboard</h2>
+
+<table>
+  <tr>
+    <th>ID</th>
+    <th>Amount</th>
+    <th>Status</th>
+    <th>Tx</th>
+    <th>Pay Link</th>
+  </tr>
+
+  <% invoices.forEach(i => { %>
+    <tr>
+      <td><%= i.id %></td>
+      <td><%= i.amount %> USDC</td>
+      <td class="<%= i.status %>"><%= i.status %></td>
+      <td>
+        <% if (i.paid_tx) { %>
+          <a href="https://basescan.org/tx/<%= i.paid_tx %>" target="_blank">View</a>
+        <% } %>
+      </td>
+      <td>
+        <a href="/pay/<%= i.id %>">Checkout</a>
+      </td>
+    </tr>
+  <% }) %>
+</table>
+
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Pay Invoice</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .card {
+      background: #fff;
+      padding: 2rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      width: 400px;
+      text-align: center;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      padding: 0.8rem 1.2rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      margin-top: 1rem;
+    }
+    button:hover {
+      background: #45a049;
+    }
+    select {
+      padding: 0.6rem 0.8rem;
+      font-size: 1rem;
+      margin-top: 1rem;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h2>Pay Invoice #<%= invoice.id %></h2>
+    <p>Amount: <%= invoice.amount %> USDC</p>
+    <p>Status: <span id="status"><%= invoice.status %></span></p>
+
+    <label for="fiatCurrency">Choose fiat currency:</label><br/>
+    <select id="fiatCurrency">
+      <option value="NGN" selected>NGN (Paystack)</option>
+      <option value="USD">USD (Transak)</option>
+      <option value="EUR">EUR (Transak)</option>
+    </select>
+
+    <button onclick="pay()">Pay</button>
+  </div>
+
+  <!-- Poll invoice status -->
+  <script>
+    setInterval(async () => {
+      try {
+        const res = await fetch("/status/<%= invoice.id %>");
+        const data = await res.json();
+        document.getElementById("status").innerText = data.status;
+      } catch (err) {
+        console.error("Status fetch error:", err);
+      }
+    }, 5000);
+  </script>
+
+  <!-- Paystack -->
+  <script src="https://js.paystack.co/v1/inline.js"></script>
+
+  <script>
+    const invoice = <%- JSON.stringify(invoice) %>;
+    const wallet = "<%= invoice.wallet || '' %>";
+    const amountUSDC = Number(<%= invoice.amount || 0 %>);
+    const email = invoice.email || "test@stablepay.xyz";
+    const invoiceId = <%= invoice.id %>;
+    const USDC_TO_NGN = 1400; // adjust as needed
+
+    function pay() {
+      const currency = document.getElementById("fiatCurrency").value;
+
+      if (amountUSDC <= 0) {
+        alert("Invalid invoice amount");
+        return;
+      }
+
+      // =======================
+      // PAYSTACK (NGN)
+      // =======================
+      if (currency === "NGN") {
+        const amountNGN = Math.round(amountUSDC * USDC_TO_NGN * 100); // kobo
+        const reference = `invoice-${invoiceId}-${Date.now()}`;
+
+        const handler = PaystackPop.setup({
+          key: "<%= process.env.PAYSTACK_PUBLIC_KEY %>",
+          email: email,
+          amount: amountNGN,
+          currency: "NGN",
+          ref: reference,
+
+          callback: function (response) {
+            // Paystack CONFIRMED payment
+            alert("✅ Payment successful!");
+            window.location.href = "/pay/" + invoiceId;
+          },
+
+          onClose: function () {
+            alert("Payment cancelled.");
+          }
+        });
+
+        handler.openIframe();
+        return;
+      }
+
+      // =======================
+      // TRANSAK (USD / EUR)
+      // =======================
+      const params = new URLSearchParams({
+        apiKey: "<%= process.env.TRANSAK_API_KEY %>",
+        fiatCurrency: currency,
+        cryptoCurrencyCode: "USDC",
+        walletAddress: wallet.toLowerCase(),
+        network: "base",
+        email: email,
+        redirectURL: "https://giuliana-pulverulent-delila.ngrok-free.dev/pay/" + invoiceId,
+        referenceId: invoiceId,
+        cryptoAmount: amountUSDC.toFixed(6)
+      });
+
+      const url = "https://staging-global.transak.com/?" + params.toString();
+      console.log("DEBUG Transak URL:", url);
+      window.open(url, "_blank");
+
+      // ✅ Poll invoice status every 5s
+      const statusInterval = setInterval(async () => {
+        try {
+          const res = await fetch("/status/<%= invoice.id %>");
+          const data = await res.json();
+          document.getElementById("status").innerText = data.status;
+
+          if (data.status === "paid" || data.status === "failed") {
+            clearInterval(statusInterval); // stop polling
+          }
+        } catch (err) {
+          console.error("Status fetch error:", err);
+        }
+      }, 5000);
+        }
+  </script>
+</body>
+</html>
